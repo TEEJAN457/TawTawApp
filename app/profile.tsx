@@ -82,6 +82,7 @@ export default function ProfileScreen() {
         name: fullName.trim(),
         bio: bio.trim() || null,
         location: city.trim() || null,
+        phone: phone.trim() || null,
         interests: selectedInterests,
       });
 

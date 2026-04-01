@@ -28,7 +28,7 @@ export const StoryService = {
 
     // Upload media if provided
     if (input.mediaUri && input.mediaType !== 'text') {
-      const ext = input.mediaUri.split('.').pop() ?? 'jpg';
+      const ext = (input.mediaUri.split('?')[0].split('.').pop() ?? 'jpg').toLowerCase();
       const path = `${user.id}/${Date.now()}.${ext}`;
 
       const response = await fetch(input.mediaUri);

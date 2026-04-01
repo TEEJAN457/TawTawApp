@@ -13,13 +13,16 @@ type Profile = Database['public']['Tables']['profiles']['Row'];
 export function useProfile() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
+      setError(null);
       const p = await ProfileService.getMyProfile();
       setProfile(p);
-    } catch {
-      // not logged in or network error
+    } catch (e: any) {
+      setError(e?.message || 'Failed to load profile');
+      console.warn('[useProfile]', e?.message);
     } finally {
       setLoading(false);
     }
@@ -34,16 +37,21 @@ export function useProfile() {
 export function useUserProfile(userId: string | null) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userId) { setLoading(false); return; }
+    setError(null);
     ProfileService.getProfile(userId)
       .then(setProfile)
-      .catch(() => {})
+      .catch((e: any) => {
+        setError(e?.message || 'Failed to load user profile');
+        console.warn('[useUserProfile]', e?.message);
+      })
       .finally(() => setLoading(false));
   }, [userId]);
 
-  return { profile, loading };
+  return { profile, loading, error };
 }
 
 // ─── Nearby stories ───
@@ -57,8 +65,8 @@ export function useNearbyStories(lat: number | null, lng: number | null, radiusM
     try {
       const data = await StoryService.getNearbyStories(lat, lng, radiusM);
       setStories(data);
-    } catch {
-      // fallback: empty
+    } catch (e: any) {
+      console.warn('[useNearbyStories]', e?.message);
     } finally {
       setLoading(false);
     }
@@ -78,8 +86,9 @@ export function useMyStories() {
     try {
       const data = await StoryService.getMyStories();
       setStories(data);
-    } catch {}
-    finally { setLoading(false); }
+    } catch (e: any) {
+      console.warn('[useMyStories]', e?.message);
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { refresh(); }, []);
@@ -102,19 +111,21 @@ export function useRequests() {
       ]);
       setIncoming(inc);
       setSent(snt);
-    } catch {}
-    finally { setLoading(false); }
+    } catch (e: any) {
+      console.warn('[useRequests]', e?.message);
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => {
     refresh();
-    // Realtime subscription
-    const { data: { user } } = { data: { user: null as any } };
+    let channel: ReturnType<typeof RequestService.subscribeToRequests> | null = null;
     supabase.auth.getUser().then(({ data: { user: u } }) => {
       if (!u) return;
-      const channel = RequestService.subscribeToRequests(u.id, () => refresh());
-      return () => { supabase.removeChannel(channel); };
+      channel = RequestService.subscribeToRequests(u.id, () => refresh());
     });
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
   }, []);
 
   return { incoming, sent, loading, refresh };
@@ -129,8 +140,9 @@ export function useConversations() {
     try {
       const data = await ChatService.getConversations();
       setConversations(data);
-    } catch {}
-    finally { setLoading(false); }
+    } catch (e: any) {
+      console.warn('[useConversations]', e?.message);
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { refresh(); }, []);
@@ -148,8 +160,9 @@ export function useMessages(conversationId: string | null) {
     try {
       const data = await ChatService.getMessages(conversationId);
       setMessages(data);
-    } catch {}
-    finally { setLoading(false); }
+    } catch (e: any) {
+      console.warn('[useMessages]', e?.message);
+    } finally { setLoading(false); }
   }, [conversationId]);
 
   useEffect(() => {
@@ -193,7 +206,7 @@ export function useSmartFeed(lat: number | null, lng: number | null, interests: 
     } finally {
       setLoading(false);
     }
-  }, [lat, lng, interests.join(',')]);
+  }, [lat, lng, [...interests].sort().join(',')]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -217,8 +230,9 @@ export function useDiscoverFeed(
     try {
       const data = await FeedService.getDiscoverFeed(lat, lng, { category, search, radiusM });
       setStories(data);
-    } catch {}
-    finally { setLoading(false); }
+    } catch (e: any) {
+      console.warn('[useDiscoverFeed]', e?.message);
+    } finally { setLoading(false); }
   }, [lat, lng, category, search, radiusM]);
 
   useEffect(() => { refresh(); }, [refresh]);
@@ -253,8 +267,9 @@ export function useLocation() {
             longitude: coords.lng,
           });
         }
-      } catch {}
-      finally { setLoading(false); }
+      } catch (e: any) {
+        console.warn('[useLocation]', e?.message);
+      } finally { setLoading(false); }
     })();
   }, []);
 

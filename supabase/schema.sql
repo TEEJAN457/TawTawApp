@@ -160,6 +160,25 @@ create table messages (
 create index messages_conversation_idx on messages (conversation_id, created_at);
 
 -- ============================================
+-- RATINGS (legacy / compatibility)
+-- ============================================
+
+create table ratings (
+  id uuid primary key default gen_random_uuid(),
+  story_id uuid references stories(id) on delete set null,
+  from_user_id uuid references profiles(id) on delete cascade not null,
+  to_user_id uuid references profiles(id) on delete cascade not null,
+  rating numeric(3,2) not null check (rating >= 1 and rating <= 5),
+  review text,
+  created_at timestamptz not null default now(),
+  unique(story_id, from_user_id, to_user_id)
+);
+
+create index ratings_to_user_idx on ratings (to_user_id);
+create index ratings_from_user_idx on ratings (from_user_id);
+create index ratings_story_idx on ratings (story_id);
+
+-- ============================================
 -- REVIEWS (TawTaw Flame System)
 -- ============================================
 
@@ -354,6 +373,7 @@ alter table requests enable row level security;
 alter table conversations enable row level security;
 alter table messages enable row level security;
 alter table ratings enable row level security;
+alter table reviews enable row level security;
 
 -- PROFILES: anyone can read, only own profile can be updated
 create policy "Profiles are viewable by everyone"
@@ -432,6 +452,13 @@ create policy "Ratings are viewable by everyone"
 
 create policy "Users can create ratings"
   on ratings for insert with check (auth.uid() = from_user_id);
+
+-- REVIEWS: anyone can read, only reviewer can create
+create policy "Reviews are viewable by everyone"
+  on reviews for select using (true);
+
+create policy "Users can create reviews"
+  on reviews for insert with check (auth.uid() = reviewer_id);
 
 -- ============================================
 -- STORAGE BUCKETS

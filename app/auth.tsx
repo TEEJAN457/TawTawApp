@@ -39,7 +39,8 @@ export default function AuthScreen() {
   const fullPhone = `${countryCode}${phoneNumber.replace(/\s/g, '')}`;
 
   const handleSendCode = async () => {
-    if (phoneNumber.length < 4) return;
+    const digits = phoneNumber.replace(/\s/g, '');
+    if (digits.length < 8 || !/^\d+$/.test(digits)) return;
 
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -206,12 +207,12 @@ export default function AuthScreen() {
             <TouchableOpacity
               onPress={handleSendCode}
               activeOpacity={0.85}
-              disabled={phoneNumber.length < 4 || loading}
+              disabled={phoneNumber.replace(/\s/g, '').length < 8 || loading}
               style={styles.buttonTouchable}
             >
               <LinearGradient
                 colors={
-                  phoneNumber.length >= 4
+                  phoneNumber.replace(/\s/g, '').length >= 8
                     ? Brand.gradient
                     : [Colors.border, Colors.border]
                 }
@@ -228,7 +229,7 @@ export default function AuthScreen() {
                   <Text
                     style={[
                       styles.sendCodeText,
-                      phoneNumber.length < 4 && styles.sendCodeTextDisabled,
+                      phoneNumber.replace(/\s/g, '').length < 8 && styles.sendCodeTextDisabled,
                     ]}
                   >
                     Send Code

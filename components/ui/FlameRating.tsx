@@ -76,16 +76,15 @@ function Flame({
     >
       <Animated.View style={flameStyle}>
         <Text style={{ fontSize: dims.flame, textAlign: 'center' }}>
-          {active ? '🔥' : '🔥'}
+          🔥
         </Text>
-        {/* Color overlay for inactive flames — we gray them out with opacity */}
         {!active && (
           <View
             style={[
               StyleSheet.absoluteFill,
               {
                 backgroundColor: Brand.background,
-                opacity: 0.6,
+                opacity: 0.65,
                 borderRadius: dims.flame,
               },
             ]}
