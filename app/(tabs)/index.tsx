@@ -553,8 +553,8 @@ export default function HomeScreen() {
 
   // Gesture handler for swipe — runs entirely on UI thread
   const panGesture = Gesture.Pan()
-    .activeOffsetX([-15, 15])
-    .failOffsetY([-30, 30])
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-10, 10])
     .onUpdate((e) => {
       cardDragX.value = e.translationX;
     })
@@ -591,8 +591,8 @@ export default function HomeScreen() {
 
   // Swipe gesture for arc avatars
   const arcPanGesture = Gesture.Pan()
-    .activeOffsetX([-12, 12])
-    .failOffsetY([-12, 12])
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-10, 10])
     .onUpdate((e) => {
       arcDragX.value = e.translationX;
     })
@@ -771,6 +771,16 @@ export default function HomeScreen() {
               ))}
             </ReAnimated.View>
           </GestureDetector>
+
+          {/* Nav arrows for card carousel */}
+          <View style={st.carouselNav}>
+            <TouchableOpacity style={st.carouselArrow} activeOpacity={0.6} onPress={prevCard}>
+              <Ionicons name="chevron-back" size={20} color="rgba(255,255,255,0.7)" />
+            </TouchableOpacity>
+            <TouchableOpacity style={st.carouselArrow} activeOpacity={0.6} onPress={nextCard}>
+              <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.7)" />
+            </TouchableOpacity>
+          </View>
 
           {/* Expand stats arrow */}
           <TouchableOpacity
@@ -1336,10 +1346,31 @@ const st = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
+  carouselNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    marginTop: -190,
+    marginBottom: 178,
+    zIndex: 10,
+  },
+  carouselArrow: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
     gap: 6,
+    marginTop: 12,
   },
   dot: {
     height: 6,

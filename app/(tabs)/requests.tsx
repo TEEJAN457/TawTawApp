@@ -213,7 +213,7 @@ export default function RequestsScreen() {
       case 'completed':
         return { label: 'Completed', bg: 'rgba(255,152,0,0.15)', color: '#FF9800' };
       default:
-        return { label: 'Unknown', bg: 'rgba(150,150,150,0.15)', color: Brand.textTertiary };
+        return { label: 'Unknown', bg: 'rgba(150,150,150,0.15)', color: 'rgba(255,255,255,0.4)' };
     }
   };
 
@@ -252,7 +252,7 @@ export default function RequestsScreen() {
             <Ionicons
               name={expandedId === req.id ? 'chevron-up' : 'chevron-down'}
               size={14}
-              color={Brand.textTertiary}
+              color="rgba(255,255,255,0.4)"
             />
           </View>
         </TouchableOpacity>
@@ -367,7 +367,7 @@ export default function RequestsScreen() {
               </View>
             ) : (
               <View style={styles.declinedBadge}>
-                <Ionicons name="close-circle" size={20} color="rgba(46,42,42,0.3)" />
+                <Ionicons name="close-circle" size={20} color="rgba(255,255,255,0.3)" />
                 <Text style={styles.declinedText}>Passed</Text>
               </View>
             )}
@@ -447,8 +447,8 @@ export default function RequestsScreen() {
             )}
             {req.status === 'pending' && !req.seenAt && (
               <View style={styles.seenBadge}>
-                <Ionicons name="time-outline" size={11} color={Brand.textTertiary} />
-                <Text style={[styles.seenText, { color: Brand.textTertiary }]}>Waiting</Text>
+                <Ionicons name="time-outline" size={11} color="rgba(255,255,255,0.4)" />
+                <Text style={[styles.seenText, { color: 'rgba(255,255,255,0.4)' }]}>Waiting</Text>
               </View>
             )}
           </View>
@@ -531,7 +531,7 @@ export default function RequestsScreen() {
         pointerEvents="none"
       />
       <LinearGradient
-        colors={['rgba(255,248,244,0.55)', 'rgba(247,239,234,0.5)', 'rgba(255,248,244,0.6)']}
+        colors={['rgba(42,21,32,0.85)', 'rgba(42,21,32,0.8)', 'rgba(42,21,32,0.9)']}
         locations={[0, 0.5, 1]}
         style={StyleSheet.absoluteFillObject}
         pointerEvents="none"
@@ -611,7 +611,7 @@ export default function RequestsScreen() {
 
       {/* Bottom fade above tab bar */}
       <LinearGradient
-        colors={['transparent', 'rgba(255,248,244,0.85)', '#FFF8F4']}
+        colors={['transparent', 'rgba(42,21,32,0.85)', '#2A1520']}
         style={styles.bottomFade}
         pointerEvents="none"
       />
@@ -622,7 +622,7 @@ export default function RequestsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8F4',
+    backgroundColor: '#2A1520',
   },
   // ── Expandable mini-profile ──
   expandHint: {
@@ -630,17 +630,17 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   miniProfile: {
-    backgroundColor: 'rgba(46,42,42,0.03)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: 14,
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.04)',
+    borderColor: 'rgba(255,255,255,0.06)',
   },
   miniProfileBio: {
     fontSize: 13,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.5)',
+    color: 'rgba(255,255,255,0.5)',
     marginBottom: 8,
     lineHeight: 18,
   },
@@ -699,12 +699,12 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.1)',
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   cancelBtnText: {
     fontSize: 13,
     fontFamily: Font.semibold,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.4)',
   },
   bottomFade: {
     position: 'absolute',
@@ -725,7 +725,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontFamily: Font.displayBold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     letterSpacing: -0.5,
     marginBottom: 20,
     textAlign: 'center',
@@ -734,12 +734,12 @@ const styles = StyleSheet.create({
   // ── Tab bar: pill toggle ──
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(46,42,42,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: BorderRadius.full,
     padding: 4,
     position: 'relative',
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   tabPill: {
     position: 'absolute',
@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
     left: 4,
     width: '50%',
     height: '100%',
-    backgroundColor: 'rgba(46,42,42,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.1)',
     borderRadius: BorderRadius.full,
   },
   tab: {
@@ -766,10 +766,10 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 14,
     fontFamily: Font.medium,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.4)',
   },
   tabTextActive: {
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     fontFamily: Font.bold,
   },
   countBadge: {
@@ -802,12 +802,12 @@ const styles = StyleSheet.create({
 
   // ── Cards ──
   requestCard: {
-    backgroundColor: 'rgba(46,42,42,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: BorderRadius.card,
     padding: 20,
     paddingTop: 22,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.06)',
+    borderColor: 'rgba(255,255,255,0.08)',
     overflow: 'hidden',
     marginBottom: 16,
   },
@@ -847,7 +847,7 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 15,
     fontFamily: Font.semibold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
   },
   scoreRow: {
     flexDirection: 'row',
@@ -866,12 +866,12 @@ const styles = StyleSheet.create({
   timeText: {
     fontSize: 12,
     fontFamily: Font.medium,
-    color: 'rgba(46,42,42,0.35)',
+    color: 'rgba(255,255,255,0.35)',
   },
   joinText: {
     fontSize: 14,
     fontFamily: Font.medium,
-    color: 'rgba(46,42,42,0.5)',
+    color: 'rgba(255,255,255,0.5)',
     marginBottom: 8,
   },
   storyTitleText: {
@@ -879,7 +879,7 @@ const styles = StyleSheet.create({
     color: Brand.accentLight,
   },
   messageCard: {
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: BorderRadius.nested(BorderRadius.card, 20),
     padding: 14,
     paddingLeft: 16,
@@ -890,7 +890,7 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 14,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.5)',
+    color: 'rgba(255,255,255,0.5)',
     fontStyle: 'italic',
     lineHeight: 21,
   },
@@ -961,15 +961,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.06)',
+    borderColor: 'rgba(255,255,255,0.06)',
   },
   declinedText: {
     fontSize: 14,
     fontFamily: Font.bold,
-    color: 'rgba(46,42,42,0.3)',
+    color: 'rgba(255,255,255,0.3)',
   },
   statusBadge: {
     paddingHorizontal: 14,
@@ -1015,9 +1015,9 @@ const styles = StyleSheet.create({
     width: 110,
     height: 110,
     borderRadius: 55,
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1.5,
-    borderColor: 'rgba(46,42,42,0.06)',
+    borderColor: 'rgba(255,255,255,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
@@ -1025,13 +1025,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontFamily: Font.displayBold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.4)',
     textAlign: 'center',
     lineHeight: 22,
   },

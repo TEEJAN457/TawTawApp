@@ -127,7 +127,7 @@ export default function RootLayout() {
 
   return (
     <AuthContext.Provider value={{ session, isLoading: authLoading }}>
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#0B0A14' }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#2A1520' }}>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{

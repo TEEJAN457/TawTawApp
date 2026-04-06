@@ -79,17 +79,23 @@ export const ChatService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
 
+    // Step 1: get conversation IDs for this user
+    const { data: convos, error: convoError } = await supabase
+      .from('conversations')
+      .select('id')
+      .or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`);
+    if (convoError) throw convoError;
+
+    const convoIds = (convos ?? []).map((c: any) => c.id);
+    if (convoIds.length === 0) return 0;
+
+    // Step 2: count unread messages in those conversations
     const { count, error } = await supabase
       .from('messages')
       .select('*', { count: 'exact', head: true })
       .neq('sender_id', user.id)
       .is('read_at', null)
-      .in('conversation_id',
-        supabase
-          .from('conversations')
-          .select('id')
-          .or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`) as any
-      );
+      .in('conversation_id', convoIds);
     if (error) throw error;
     return count ?? 0;
   },

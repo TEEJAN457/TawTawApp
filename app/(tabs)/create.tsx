@@ -19,11 +19,19 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import ConfettiCannon from 'react-native-confetti-cannon';
 import LottieView from 'lottie-react-native';
+import { MotiView } from 'moti';
+import Reanimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  interpolateColor,
+} from 'react-native-reanimated';
 import { Animations } from '../../components/ui/LottieAnimations';
 import { ConfettiBurst } from '../../components/ui/ConfettiCelebration';
 import PagerView from 'react-native-pager-view';
 import { CATEGORIES, VISIBILITY_OPTIONS, EXPIRATION_OPTIONS } from '../../constants/categories';
-import { Brand, Typography, Spacing, BorderRadius, Shadows, Font } from '../../constants/theme';
+import { Brand, Typography, Spacing, BorderRadius, Shadows, Font, Springs } from '../../constants/theme';
 import { CategoryIcon } from '../../components/icons/CategoryIcons';
 import CategoryBadge from '../../components/ui/CategoryBadge';
 import { showToast } from '../../components/ui/Toast';
@@ -36,6 +44,45 @@ import * as Location from 'expo-location';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_GAP = 16;
 const CARD_WIDTH = (SCREEN_WIDTH - 20 * 2 - CARD_GAP) / 2;
+
+// ── Animated press scale wrapper ──
+function PressScaleView({
+  children,
+  onPress,
+  disabled,
+  style,
+  activeOpacity = 0.9,
+  accessibilityRole,
+  accessibilityLabel,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  disabled?: boolean;
+  style?: any;
+  activeOpacity?: number;
+  accessibilityRole?: any;
+  accessibilityLabel?: string;
+}) {
+  const scale = useSharedValue(1);
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+  return (
+    <Reanimated.View style={[animStyle, style]}>
+      <TouchableOpacity
+        onPressIn={() => { scale.value = withSpring(0.95, Springs.button); }}
+        onPressOut={() => { scale.value = withSpring(1, Springs.button); }}
+        onPress={onPress}
+        disabled={disabled}
+        activeOpacity={activeOpacity}
+        accessibilityRole={accessibilityRole}
+        accessibilityLabel={accessibilityLabel}
+      >
+        {children}
+      </TouchableOpacity>
+    </Reanimated.View>
+  );
+}
 
 export default function CreateScreen() {
   const router = useRouter();
@@ -51,11 +98,34 @@ export default function CreateScreen() {
   const [selectedVisibility, setSelectedVisibility] = useState(3000);
   const [selectedExpiration, setSelectedExpiration] = useState(3);
   const [published, setPublished] = useState(false);
+  const [titleFocused, setTitleFocused] = useState(false);
+  const [descFocused, setDescFocused] = useState(false);
 
   const publishScale = useRef(new Animated.Value(0)).current;
   const publishFade = useRef(new Animated.Value(0)).current;
   const confettiRef = useRef<any>(null);
   const pagerRef = useRef<PagerView>(null);
+
+  // Animated values for input focus glow
+  const titleBorderAnim = useSharedValue(0);
+  const descBorderAnim = useSharedValue(0);
+
+  const titleBorderStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(
+      titleBorderAnim.value,
+      [0, 1],
+      ['rgba(255,255,255,0.1)', Brand.primaryLight]
+    ),
+    shadowOpacity: withTiming(titleFocused ? 0.25 : 0, { duration: 250 }),
+  }));
+  const descBorderStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(
+      descBorderAnim.value,
+      [0, 1],
+      ['rgba(255,255,255,0.1)', Brand.primaryLight]
+    ),
+    shadowOpacity: withTiming(descFocused ? 0.25 : 0, { duration: 250 }),
+  }));
 
   const totalSteps = 4;
 
@@ -66,32 +136,40 @@ export default function CreateScreen() {
     }
   }, [params.category]);
 
+  useEffect(() => {
+    titleBorderAnim.value = withTiming(titleFocused ? 1 : 0, { duration: 250 });
+  }, [titleFocused]);
+
+  useEffect(() => {
+    descBorderAnim.value = withTiming(descFocused ? 1 : 0, { duration: 250 });
+  }, [descFocused]);
+
   const goNext = () => {
     if (step < totalSteps) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      pagerRef.current?.setPage(step); // step was 1-based before increment, so after setStep(step+1), step here = next 0-based index
+      if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      pagerRef.current?.setPage(step);
     }
   };
 
   const goBack = () => {
     if (step > 1) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       pagerRef.current?.setPage(step - 2);
     }
   };
 
   const onPageSelected = useCallback((e: any) => {
-    const newPage = e.nativeEvent.position + 1; // convert 0-based to 1-based
+    const newPage = e.nativeEvent.position + 1;
     setStep(prev => {
       if (prev !== newPage) {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
       return newPage;
     });
   }, []);
 
   const handleCategorySelect = (id: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setSelectedCategory(id);
   };
 
@@ -109,11 +187,10 @@ export default function CreateScreen() {
   };
 
   const handlePublish = async () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
     try {
-      // Get current location for the story
-      let lat = 36.8065, lng = 10.1815; // Default: Tunis
+      let lat = 36.8065, lng = 10.1815;
       try {
         const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         lat = loc.coords.latitude;
@@ -180,6 +257,7 @@ export default function CreateScreen() {
     { label: 'Review', icon: 'checkmark-done' as const },
   ];
 
+  // ── Step Indicator with MotiView animations ──
   const renderStepIndicator = () => (
     <View style={styles.progressContainer}>
       {STEP_META.map(({ label, icon }, i) => {
@@ -195,23 +273,44 @@ export default function CreateScreen() {
               </View>
             )}
             <View style={styles.progressStep}>
-              {/* Glow ring behind current step */}
-              {isCurrent && <View style={styles.progressGlow} />}
-              <View style={[
-                styles.progressDot,
-                isActive && styles.progressDotActive,
-                isCurrent && styles.progressDotCurrent,
-              ]}>
+              {/* Atmospheric glow behind current step */}
+              {isCurrent && (
+                <MotiView
+                  from={{ opacity: 0, scale: 0.6 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ type: 'spring', damping: 14, stiffness: 160 }}
+                  style={styles.progressGlow}
+                />
+              )}
+              <MotiView
+                from={{ scale: 0.85, opacity: 0.5 }}
+                animate={{ scale: isCurrent ? 1.08 : 1, opacity: 1 }}
+                transition={{ type: 'spring', damping: 14, stiffness: 160 }}
+              >
                 {isDone ? (
-                  <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                  <LinearGradient
+                    colors={Brand.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.progressDot, styles.progressDotActive]}
+                  >
+                    <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                  </LinearGradient>
+                ) : isCurrent ? (
+                  <LinearGradient
+                    colors={Brand.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.progressDot, styles.progressDotCurrent]}
+                  >
+                    <Ionicons name={icon} size={16} color="#FFFFFF" />
+                  </LinearGradient>
                 ) : (
-                  <Ionicons
-                    name={icon}
-                    size={isCurrent ? 16 : 13}
-                    color={isActive ? '#FFFFFF' : 'rgba(46,42,42,0.2)'}
-                  />
+                  <View style={styles.progressDot}>
+                    <Ionicons name={icon} size={13} color="rgba(255,255,255,0.3)" />
+                  </View>
                 )}
-              </View>
+              </MotiView>
               <Text style={[
                 styles.progressLabel,
                 isActive && styles.progressLabelActive,
@@ -244,10 +343,15 @@ export default function CreateScreen() {
     activity: 'Sports, gym & more',
   };
 
+  // ── Step 1: Category Selection ──
   const renderStep1 = () => (
     <ScrollView style={styles.stepScrollContent} showsVerticalScrollIndicator={false}>
-      {/* Hero header area */}
-      <View style={styles.step1Header}>
+      <MotiView
+        from={{ opacity: 0, translateY: -12 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: 'spring', damping: 20, stiffness: 140 }}
+        style={styles.step1Header}
+      >
         <View style={styles.step1Badge}>
           <Ionicons name="sparkles" size={14} color={Brand.accentLight} />
           <Text style={styles.step1BadgeText}>STEP 1 OF 4</Text>
@@ -256,60 +360,90 @@ export default function CreateScreen() {
         <Text style={styles.step1Subtitle}>
           Pick one. You can always change it later.
         </Text>
-      </View>
+      </MotiView>
 
       <View style={styles.categoryGrid}>
-        {CATEGORIES.map((cat) => {
+        {CATEGORIES.map((cat, index) => {
           const isSelected = selectedCategory === cat.id;
           return (
-            <TouchableOpacity
+            <MotiView
               key={cat.id}
-              activeOpacity={0.8}
-              onPress={() => handleCategorySelect(cat.id)}
-              style={[styles.categoryCard, isSelected && styles.categoryCardSelected]}
-              accessibilityRole="button"
-              accessibilityLabel={`Select category ${cat.label}`}
+              from={{ opacity: 0, translateY: 24, scale: 0.92 }}
+              animate={{ opacity: 1, translateY: 0, scale: 1 }}
+              transition={{
+                type: 'spring',
+                damping: 18,
+                stiffness: 150,
+                delay: index * 60,
+              }}
             >
-              <LinearGradient
-                colors={isSelected ? cat.gradient : [cat.gradient[0] + 'CC', cat.gradient[1] + 'CC']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.categoryGradient}
+              <PressScaleView
+                onPress={() => handleCategorySelect(cat.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Select category ${cat.label}`}
+                style={[
+                  styles.categoryCard,
+                  isSelected && styles.categoryCardSelected,
+                  isSelected && {
+                    shadowColor: cat.color,
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.45,
+                    shadowRadius: 18,
+                    elevation: 8,
+                  },
+                ]}
               >
-                {/* Glass overlay for depth */}
-                <View style={styles.categoryGlassTop} pointerEvents="none" />
+                <LinearGradient
+                  colors={isSelected ? cat.gradient : [cat.gradient[0] + 'CC', cat.gradient[1] + 'CC']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.categoryGradient}
+                >
+                  {/* Glass shine top overlay */}
+                  <View style={styles.categoryGlassTop} pointerEvents="none" />
 
-                {isSelected && (
-                  <View style={styles.categoryCheckmark}>
-                    <Ionicons name="checkmark-sharp" size={16} color={cat.color} />
+                  {isSelected && (
+                    <MotiView
+                      from={{ scale: 0.5, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', damping: 12, stiffness: 200 }}
+                      style={styles.categoryCheckmark}
+                    >
+                      <Ionicons name="checkmark-sharp" size={16} color={cat.color} />
+                    </MotiView>
+                  )}
+
+                  <View style={styles.categoryIconCircle}>
+                    <CategoryIcon
+                      categoryId={cat.id}
+                      size={30}
+                      color="#FFFFFF"
+                    />
                   </View>
-                )}
-
-                <View style={styles.categoryIconCircle}>
-                  <Ionicons
-                    name={CATEGORY_ICONS[cat.id] as any}
-                    size={30}
-                    color="#FFFFFF"
-                  />
-                </View>
-                <View style={styles.categoryTextWrap}>
-                  <Text style={styles.categoryLabel}>{cat.label}</Text>
-                  <Text style={styles.categoryDesc}>
-                    {CATEGORY_DESCRIPTIONS[cat.id]}
-                  </Text>
-                </View>
-              </LinearGradient>
-            </TouchableOpacity>
+                  <View style={styles.categoryTextWrap}>
+                    <Text style={styles.categoryLabel}>{cat.label}</Text>
+                    <Text style={styles.categoryDesc}>
+                      {CATEGORY_DESCRIPTIONS[cat.id]}
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </PressScaleView>
+            </MotiView>
           );
         })}
       </View>
     </ScrollView>
   );
 
+  // ── Step 2: Media Upload ──
   const renderStep2 = () => (
     <ScrollView style={styles.stepScrollContent} showsVerticalScrollIndicator={false}>
-      {/* Hero header */}
-      <View style={styles.step2Header}>
+      <MotiView
+        from={{ opacity: 0, translateY: -12 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: 'spring', damping: 20, stiffness: 140 }}
+        style={styles.step2Header}
+      >
         <View style={styles.step1Badge}>
           <Ionicons name="camera" size={14} color={Brand.accentLight} />
           <Text style={styles.step1BadgeText}>STEP 2 OF 4</Text>
@@ -318,92 +452,138 @@ export default function CreateScreen() {
         <Text style={styles.step1Subtitle}>
           A great photo gets 3x more Knocks. Skip if you want.
         </Text>
-      </View>
+      </MotiView>
 
-      {selectedImage ? (
-        <View style={styles.imagePreviewContainer}>
-          <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
-          <LinearGradient
-            colors={['transparent', 'rgba(0,0,0,0.3)']}
-            style={styles.imagePreviewOverlay}
-            pointerEvents="none"
-          />
-          <TouchableOpacity
-            style={styles.removeImageBtn}
-            onPress={() => setSelectedImage(null)}
-          >
-            <View style={styles.removeImageCircle}>
-              <Ionicons name="close" size={18} color="#FFF" />
+      <MotiView
+        from={{ opacity: 0, translateY: 20 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 80 }}
+      >
+        {/* Glass card wrapper for upload area */}
+        <View style={styles.mediaGlassCard}>
+          {selectedImage ? (
+            <View style={styles.imagePreviewContainer}>
+              <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
+              <LinearGradient
+                colors={['transparent', 'rgba(0,0,0,0.45)']}
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
+              {/* Glass overlay controls */}
+              <View style={styles.imageOverlayControls} pointerEvents="box-none">
+                <TouchableOpacity
+                  style={styles.removeImageBtn}
+                  onPress={() => setSelectedImage(null)}
+                >
+                  <View style={styles.removeImageCircle}>
+                    <Ionicons name="close" size={18} color="#FFF" />
+                  </View>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.imagePreviewBadge}>
+                <Ionicons name="checkmark-circle" size={16} color="#5DBE8A" />
+                <Text style={styles.imagePreviewBadgeText}>Looking great!</Text>
+              </View>
             </View>
-          </TouchableOpacity>
-          <View style={styles.imagePreviewBadge}>
-            <Ionicons name="checkmark-circle" size={16} color="#5DBE8A" />
-            <Text style={styles.imagePreviewBadgeText}>Looking great!</Text>
-          </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.mediaPlaceholder}
+              activeOpacity={0.7}
+              onPress={pickImage}
+              accessibilityRole="button"
+              accessibilityLabel="Pick an image"
+            >
+              <MotiView
+                from={{ scale: 0.9, opacity: 0.6 }}
+                animate={{ scale: [0.9, 1, 0.96, 1], opacity: 1 }}
+                transition={{ loop: true, duration: 2800, type: 'timing' }}
+                style={styles.mediaPlaceholderIconRing}
+              >
+                <Ionicons name="cloud-upload-outline" size={32} color="rgba(255,255,255,0.5)" />
+              </MotiView>
+              <Text style={styles.mediaPlaceholderText}>Tap to upload</Text>
+              <Text style={styles.mediaPlaceholderHint}>JPG, PNG or MP4 — up to 10 MB</Text>
+            </TouchableOpacity>
+          )}
         </View>
-      ) : (
-        <TouchableOpacity style={styles.mediaPlaceholder} activeOpacity={0.7} onPress={pickImage} accessibilityRole="button" accessibilityLabel="Pick an image">
-          <View style={styles.mediaPlaceholderIconWrap}>
-            <View style={styles.mediaPlaceholderIconRing}>
-              <Ionicons name="cloud-upload-outline" size={32} color="rgba(46,42,42,0.5)" />
-            </View>
-          </View>
-          <Text style={styles.mediaPlaceholderText}>Tap to upload</Text>
-          <Text style={styles.mediaPlaceholderHint}>JPG, PNG or MP4 — up to 10 MB</Text>
-        </TouchableOpacity>
-      )}
+      </MotiView>
 
       {/* Separator */}
-      <View style={styles.mediaSeparator}>
+      <MotiView
+        from={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ type: 'timing', duration: 400, delay: 160 }}
+        style={styles.mediaSeparator}
+      >
         <View style={styles.mediaSeparatorLine} />
         <Text style={styles.mediaSeparatorText}>or choose source</Text>
         <View style={styles.mediaSeparatorLine} />
-      </View>
+      </MotiView>
 
-      <View style={styles.mediaActions}>
-        <TouchableOpacity style={styles.mediaActionBtn} activeOpacity={0.7} onPress={async () => {
-          const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
-          if (!result.canceled && result.assets[0]) { setSelectedImage(result.assets[0].uri); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
-        }}>
+      {/* Camera / Video / Gallery glass pills */}
+      <MotiView
+        from={{ opacity: 0, translateY: 16 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 200 }}
+        style={styles.mediaActions}
+      >
+        <PressScaleView
+          style={styles.mediaActionBtn}
+          onPress={async () => {
+            const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+            if (!result.canceled && result.assets[0]) { setSelectedImage(result.assets[0].uri); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+          }}
+        >
           <View style={[styles.mediaActionIcon, { backgroundColor: 'rgba(140,47,70,0.2)' }]}>
             <Ionicons name="camera-outline" size={22} color={Brand.primaryLight} />
           </View>
           <Text style={styles.mediaActionLabel}>Camera</Text>
           <Text style={styles.mediaActionHint}>Take a photo</Text>
-        </TouchableOpacity>
+        </PressScaleView>
 
-        <TouchableOpacity style={styles.mediaActionBtn} activeOpacity={0.7} onPress={async () => {
-          const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8, mediaTypes: ImagePicker.MediaTypeOptions.Videos });
-          if (!result.canceled && result.assets[0]) { setSelectedImage(result.assets[0].uri); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
-        }}>
+        <PressScaleView
+          style={styles.mediaActionBtn}
+          onPress={async () => {
+            const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8, mediaTypes: ImagePicker.MediaTypeOptions.Videos });
+            if (!result.canceled && result.assets[0]) { setSelectedImage(result.assets[0].uri); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+          }}
+        >
           <View style={[styles.mediaActionIcon, { backgroundColor: 'rgba(200,148,42,0.2)' }]}>
             <Ionicons name="videocam-outline" size={22} color={Brand.accentLight} />
           </View>
           <Text style={styles.mediaActionLabel}>Video</Text>
           <Text style={styles.mediaActionHint}>Record a clip</Text>
-        </TouchableOpacity>
+        </PressScaleView>
 
-        <TouchableOpacity style={styles.mediaActionBtn} activeOpacity={0.7} onPress={pickImage}>
+        <PressScaleView
+          style={styles.mediaActionBtn}
+          onPress={pickImage}
+        >
           <View style={[styles.mediaActionIcon, { backgroundColor: 'rgba(61,153,112,0.2)' }]}>
             <Ionicons name="images-outline" size={22} color="#5DBE8A" />
           </View>
           <Text style={styles.mediaActionLabel}>Gallery</Text>
           <Text style={styles.mediaActionHint}>From library</Text>
-        </TouchableOpacity>
-      </View>
+        </PressScaleView>
+      </MotiView>
 
       <View style={{ height: 120 }} />
     </ScrollView>
   );
 
+  // ── Step 3: Details Form ──
   const renderStep3 = () => (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1 }}
     >
       <ScrollView style={styles.stepScrollContent} showsVerticalScrollIndicator={false}>
-        {/* Hero header */}
-        <View style={styles.step3Header}>
+        <MotiView
+          from={{ opacity: 0, translateY: -12 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 20, stiffness: 140 }}
+          style={styles.step3Header}
+        >
           <View style={styles.step1Badge}>
             <Ionicons name="pencil" size={14} color={Brand.accentLight} />
             <Text style={styles.step1BadgeText}>STEP 3 OF 4</Text>
@@ -412,135 +592,187 @@ export default function CreateScreen() {
           <Text style={styles.step1Subtitle}>
             A good title and description attract the right people.
           </Text>
-        </View>
+        </MotiView>
 
-        {/* Title field */}
-        <View style={styles.formCard}>
-          <View style={styles.formLabelRow}>
-            <View style={styles.formLabelIcon}>
-              <Ionicons name="text" size={14} color={Brand.primaryLight} />
+        {/* Title field — glass card with focus glow */}
+        <MotiView
+          from={{ opacity: 0, translateY: 20 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 60 }}
+        >
+          <View style={styles.formCard}>
+            <View style={styles.formLabelRow}>
+              <View style={styles.formLabelIcon}>
+                <Ionicons name="text" size={14} color={Brand.primaryLight} />
+              </View>
+              <Text style={styles.formLabel}>Title</Text>
+              <View style={styles.formRequired}>
+                <Text style={styles.formRequiredText}>Required</Text>
+              </View>
             </View>
-            <Text style={styles.formLabel}>Title</Text>
-            <View style={styles.formRequired}>
-              <Text style={styles.formRequiredText}>Required</Text>
+            <Reanimated.View
+              style={[
+                styles.textInputWrapper,
+                titleBorderStyle,
+                titleFocused && {
+                  shadowColor: Brand.primary,
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowRadius: 12,
+                },
+              ]}
+            >
+              <TextInput
+                style={styles.textInput}
+                placeholder="Give it a catchy title"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+                value={title}
+                onChangeText={setTitle}
+                maxLength={60}
+                onFocus={() => setTitleFocused(true)}
+                onBlur={() => setTitleFocused(false)}
+              />
+            </Reanimated.View>
+            <View style={styles.charCountRow}>
+              <Text style={styles.charCountHint}>Keep it short and catchy</Text>
+              <Text style={[styles.charCount, title.length > 50 && styles.charCountWarn]}>{title.length}/60</Text>
             </View>
           </View>
-          <TextInput
-            style={styles.textInput}
-            placeholder="Give it a catchy title"
-            placeholderTextColor="rgba(46,42,42,0.2)"
-            value={title}
-            onChangeText={setTitle}
-            maxLength={60}
-          />
-          <View style={styles.charCountRow}>
-            <Text style={styles.charCountHint}>Keep it short and catchy</Text>
-            <Text style={[styles.charCount, title.length > 50 && styles.charCountWarn]}>{title.length}/60</Text>
-          </View>
-        </View>
+        </MotiView>
 
         {/* Description field */}
-        <View style={styles.formCard}>
-          <View style={styles.formLabelRow}>
-            <View style={styles.formLabelIcon}>
-              <Ionicons name="document-text-outline" size={14} color={Brand.accentLight} />
-            </View>
-            <Text style={styles.formLabel}>Description</Text>
-          </View>
-          <TextInput
-            style={[styles.textInput, styles.textArea]}
-            placeholder="What are you planning? Who should join?"
-            placeholderTextColor="rgba(46,42,42,0.2)"
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            numberOfLines={4}
-            textAlignVertical="top"
-            maxLength={300}
-          />
-          <View style={styles.charCountRow}>
-            <Text style={styles.charCountHint}>Optional but recommended</Text>
-            <Text style={styles.charCount}>{description.length}/300</Text>
-          </View>
-        </View>
-
-        {/* Seats + Price row */}
-        <View style={styles.formRowPair}>
-          {/* Seats */}
-          <View style={[styles.formCard, styles.formCardHalf]}>
-            <View style={styles.formLabelRow}>
-              <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(61,153,112,0.15)' }]}>
-                <Ionicons name="people" size={14} color="#5DBE8A" />
-              </View>
-              <Text style={styles.formLabel}>Seats</Text>
-            </View>
-            <View style={styles.numberInputRow}>
-              <TouchableOpacity
-                style={styles.numberBtn}
-                onPress={() => {
-                  if (seats > 1) {
-                    setSeats(seats - 1);
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  }
-                }}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="remove" size={18} color={Brand.primaryLight} />
-              </TouchableOpacity>
-              <Text style={styles.numberValue}>{seats}</Text>
-              <TouchableOpacity
-                style={styles.numberBtn}
-                onPress={() => {
-                  if (seats < 50) {
-                    setSeats(seats + 1);
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  }
-                }}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="add" size={18} color={Brand.primaryLight} />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Price */}
-          <View style={[styles.formCard, styles.formCardHalf]}>
+        <MotiView
+          from={{ opacity: 0, translateY: 20 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 120 }}
+        >
+          <View style={styles.formCard}>
             <View style={styles.formLabelRow}>
               <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(200,148,42,0.15)' }]}>
-                <Ionicons name="cash" size={14} color={Brand.accentLight} />
+                <Ionicons name="document-text-outline" size={14} color={Brand.accentLight} />
               </View>
-              <Text style={styles.formLabel}>Price</Text>
+              <Text style={styles.formLabel}>Description</Text>
             </View>
-            <TouchableOpacity
-              onPress={() => {
-                setIsFree(!isFree);
-                if (!isFree) setPrice(0);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}
-              activeOpacity={0.7}
-              style={styles.priceToggleWrap}
+            <Reanimated.View
+              style={[
+                styles.textInputWrapper,
+                descBorderStyle,
+                descFocused && {
+                  shadowColor: Brand.primary,
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowRadius: 12,
+                },
+              ]}
             >
-              <View style={[styles.freeToggle, isFree && styles.freeToggleActive]}>
-                <Text style={[styles.freeToggleText, isFree && styles.freeToggleTextActive]}>
-                  {isFree ? 'Free' : 'Paid'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-            {!isFree && (
-              <View style={styles.priceInputRow}>
-                <Text style={styles.currencySymbol}>TND</Text>
-                <TextInput
-                  style={styles.priceInput}
-                  placeholder="0"
-                  placeholderTextColor="rgba(46,42,42,0.2)"
-                  value={price > 0 ? String(price) : ''}
-                  onChangeText={(t) => setPrice(Number(t.replace(/[^0-9]/g, '')) || 0)}
-                  keyboardType="number-pad"
-                />
-              </View>
-            )}
+              <TextInput
+                style={[styles.textInput, styles.textArea]}
+                placeholder="What are you planning? Who should join?"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                maxLength={300}
+                onFocus={() => setDescFocused(true)}
+                onBlur={() => setDescFocused(false)}
+              />
+            </Reanimated.View>
+            <View style={styles.charCountRow}>
+              <Text style={styles.charCountHint}>Optional but recommended</Text>
+              <Text style={styles.charCount}>{description.length}/300</Text>
+            </View>
           </View>
-        </View>
+        </MotiView>
+
+        {/* Seats + Price row */}
+        <MotiView
+          from={{ opacity: 0, translateY: 20 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 180 }}
+        >
+          <View style={styles.formRowPair}>
+            {/* Seats */}
+            <View style={[styles.formCard, styles.formCardHalf]}>
+              <View style={styles.formLabelRow}>
+                <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(61,153,112,0.15)' }]}>
+                  <Ionicons name="people" size={14} color="#5DBE8A" />
+                </View>
+                <Text style={styles.formLabel}>Seats</Text>
+              </View>
+              <View style={styles.numberInputRow}>
+                <PressScaleView
+                  onPress={() => {
+                    if (seats > 1) {
+                      setSeats(seats - 1);
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    }
+                  }}
+                  style={styles.numberBtn}
+                >
+                  <Ionicons name="remove" size={18} color={Brand.primaryLight} />
+                </PressScaleView>
+                <Text style={styles.numberValue}>{seats}</Text>
+                <PressScaleView
+                  onPress={() => {
+                    if (seats < 50) {
+                      setSeats(seats + 1);
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    }
+                  }}
+                  style={styles.numberBtn}
+                >
+                  <Ionicons name="add" size={18} color={Brand.primaryLight} />
+                </PressScaleView>
+              </View>
+            </View>
+
+            {/* Price */}
+            <View style={[styles.formCard, styles.formCardHalf]}>
+              <View style={styles.formLabelRow}>
+                <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(200,148,42,0.15)' }]}>
+                  <Ionicons name="cash" size={14} color={Brand.accentLight} />
+                </View>
+                <Text style={styles.formLabel}>Price</Text>
+              </View>
+              <PressScaleView
+                onPress={() => {
+                  setIsFree(!isFree);
+                  if (!isFree) setPrice(0);
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+                style={styles.priceToggleWrap}
+              >
+                {isFree ? (
+                  <LinearGradient
+                    colors={['#3D9970', '#2ECC71']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.freeToggle}
+                  >
+                    <Text style={[styles.freeToggleText, styles.freeToggleTextActive]}>Free</Text>
+                  </LinearGradient>
+                ) : (
+                  <View style={[styles.freeToggle, styles.freeToggleInactive]}>
+                    <Text style={styles.freeToggleText}>Paid</Text>
+                  </View>
+                )}
+              </PressScaleView>
+              {!isFree && (
+                <View style={styles.priceInputRow}>
+                  <Text style={styles.currencySymbol}>TND</Text>
+                  <TextInput
+                    style={styles.priceInput}
+                    placeholder="0"
+                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    value={price > 0 ? String(price) : ''}
+                    onChangeText={(t) => setPrice(Number(t.replace(/[^0-9]/g, '')) || 0)}
+                    keyboardType="number-pad"
+                  />
+                </View>
+              )}
+            </View>
+          </View>
+        </MotiView>
 
         <View style={{ height: 120 }} />
       </ScrollView>
@@ -558,7 +790,7 @@ export default function CreateScreen() {
 
   const getSummaryValue = (label: string) => {
     switch (label) {
-      case 'Category': return null; // handled separately with badge
+      case 'Category': return null;
       case 'Title': return title || '—';
       case 'Seats': return String(seats);
       case 'Price': return isFree ? 'Free' : `${price} TND`;
@@ -568,12 +800,17 @@ export default function CreateScreen() {
     }
   };
 
+  // ── Step 4: Review & Settings ──
   const renderStep4 = () => {
     const cat = getCategoryById(selectedCategory || '');
     return (
       <ScrollView style={styles.stepScrollContent} showsVerticalScrollIndicator={false}>
-        {/* Hero header */}
-        <View style={styles.step4Header}>
+        <MotiView
+          from={{ opacity: 0, translateY: -12 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 20, stiffness: 140 }}
+          style={styles.step4Header}
+        >
           <View style={styles.step1Badge}>
             <Ionicons name="rocket" size={14} color={Brand.accentLight} />
             <Text style={styles.step1BadgeText}>FINAL STEP</Text>
@@ -582,146 +819,163 @@ export default function CreateScreen() {
           <Text style={styles.step1Subtitle}>
             Fine-tune your reach and review everything before publishing.
           </Text>
-        </View>
+        </MotiView>
 
-        {/* Visibility */}
-        <View style={styles.formCard}>
-          <View style={styles.formLabelRow}>
-            <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(140,47,70,0.15)' }]}>
-              <Ionicons name="eye" size={14} color={Brand.primaryLight} />
+        {/* Visibility glass card */}
+        <MotiView
+          from={{ opacity: 0, translateY: 20 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 60 }}
+        >
+          <View style={styles.formCard}>
+            <View style={styles.formLabelRow}>
+              <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(140,47,70,0.15)' }]}>
+                <Ionicons name="eye" size={14} color={Brand.primaryLight} />
+              </View>
+              <Text style={styles.formLabel}>Visibility Radius</Text>
             </View>
-            <Text style={styles.formLabel}>Visibility Radius</Text>
+            <Text style={styles.settingHint}>How far does your Signal reach?</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.pillRow}>
+                {VISIBILITY_OPTIONS.map((opt) => {
+                  const isActive = selectedVisibility === opt.value;
+                  return (
+                    <PressScaleView
+                      key={opt.value}
+                      onPress={() => {
+                        setSelectedVisibility(opt.value);
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      }}
+                    >
+                      {isActive ? (
+                        <LinearGradient
+                          colors={Brand.gradient}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 0 }}
+                          style={styles.pill}
+                        >
+                          <Text style={styles.pillTextActive}>{opt.label}</Text>
+                        </LinearGradient>
+                      ) : (
+                        <View style={styles.pill}>
+                          <Text style={styles.pillText}>{opt.label}</Text>
+                        </View>
+                      )}
+                    </PressScaleView>
+                  );
+                })}
+              </View>
+            </ScrollView>
           </View>
-          <Text style={styles.settingHint}>How far does your Signal reach?</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        </MotiView>
+
+        {/* Expiration glass card */}
+        <MotiView
+          from={{ opacity: 0, translateY: 20 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 120 }}
+        >
+          <View style={styles.formCard}>
+            <View style={styles.formLabelRow}>
+              <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(61,153,112,0.15)' }]}>
+                <Ionicons name="timer" size={14} color="#5DBE8A" />
+              </View>
+              <Text style={styles.formLabel}>Expiration</Text>
+            </View>
+            <Text style={styles.settingHint}>How long before it Fades?</Text>
             <View style={styles.pillRow}>
-              {VISIBILITY_OPTIONS.map((opt) => {
-                const isActive = selectedVisibility === opt.value;
+              {EXPIRATION_OPTIONS.map((opt) => {
+                const isActive = selectedExpiration === opt.value;
                 return (
-                  <TouchableOpacity
+                  <PressScaleView
                     key={opt.value}
                     onPress={() => {
-                      setSelectedVisibility(opt.value);
+                      setSelectedExpiration(opt.value);
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     }}
-                    activeOpacity={0.7}
                   >
                     {isActive ? (
                       <LinearGradient
                         colors={Brand.gradient}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 0 }}
-                        style={styles.pill}
+                        style={[styles.pill, styles.pillWide]}
                       >
                         <Text style={styles.pillTextActive}>{opt.label}</Text>
                       </LinearGradient>
                     ) : (
-                      <View style={styles.pill}>
+                      <View style={[styles.pill, styles.pillWide]}>
                         <Text style={styles.pillText}>{opt.label}</Text>
                       </View>
                     )}
-                  </TouchableOpacity>
+                  </PressScaleView>
                 );
               })}
             </View>
-          </ScrollView>
-        </View>
+          </View>
+        </MotiView>
 
-        {/* Expiration */}
-        <View style={styles.formCard}>
-          <View style={styles.formLabelRow}>
-            <View style={[styles.formLabelIcon, { backgroundColor: 'rgba(61,153,112,0.15)' }]}>
-              <Ionicons name="timer" size={14} color="#5DBE8A" />
+        {/* Summary glass card */}
+        <MotiView
+          from={{ opacity: 0, translateY: 20 }}
+          animate={{ opacity: 1, translateY: 0 }}
+          transition={{ type: 'spring', damping: 18, stiffness: 140, delay: 180 }}
+        >
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryHeader}>
+              <View style={styles.summaryHeaderIcon}>
+                <Ionicons name="clipboard-outline" size={16} color={Brand.accentLight} />
+              </View>
+              <Text style={styles.summaryTitle}>Summary</Text>
             </View>
-            <Text style={styles.formLabel}>Expiration</Text>
-          </View>
-          <Text style={styles.settingHint}>How long before it Fades?</Text>
-          <View style={styles.pillRow}>
-            {EXPIRATION_OPTIONS.map((opt) => {
-              const isActive = selectedExpiration === opt.value;
-              return (
-                <TouchableOpacity
-                  key={opt.value}
-                  onPress={() => {
-                    setSelectedExpiration(opt.value);
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  {isActive ? (
-                    <LinearGradient
-                      colors={Brand.gradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={[styles.pill, styles.pillWide]}
-                    >
-                      <Text style={styles.pillTextActive}>{opt.label}</Text>
-                    </LinearGradient>
-                  ) : (
-                    <View style={[styles.pill, styles.pillWide]}>
-                      <Text style={styles.pillText}>{opt.label}</Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
 
-        {/* ── Summary Card ── */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryHeader}>
-            <View style={styles.summaryHeaderIcon}>
-              <Ionicons name="clipboard-outline" size={16} color={Brand.accentLight} />
-            </View>
-            <Text style={styles.summaryTitle}>Summary</Text>
-          </View>
-
-          {SUMMARY_ITEMS.map((item, i) => (
-            <React.Fragment key={item.label}>
-              {i > 0 && <View style={styles.summaryDivider} />}
-              <View style={styles.summaryRow}>
-                <View style={[styles.summaryIconWrap, { backgroundColor: item.color + '18' }]}>
-                  <Ionicons name={item.icon} size={14} color={item.color} />
-                </View>
-                <Text style={styles.summaryLabel}>{item.label}</Text>
-                {item.label === 'Category' && cat ? (
-                  <CategoryBadge categoryId={cat.id} variant="subtle" size="sm" />
-                ) : item.label === 'Price' && isFree ? (
-                  <View style={styles.summaryFreeBadge}>
-                    <Text style={styles.summaryFreeText}>FREE</Text>
+            {SUMMARY_ITEMS.map((item, i) => (
+              <React.Fragment key={item.label}>
+                {i > 0 && <View style={styles.summaryDivider} />}
+                <View style={styles.summaryRow}>
+                  <View style={[styles.summaryIconWrap, { backgroundColor: item.color + '18' }]}>
+                    <Ionicons name={item.icon} size={14} color={item.color} />
                   </View>
-                ) : (
-                  <Text style={styles.summaryValue} numberOfLines={1}>
-                    {getSummaryValue(item.label)}
-                  </Text>
-                )}
-              </View>
-            </React.Fragment>
-          ))}
+                  <Text style={styles.summaryLabel}>{item.label}</Text>
+                  {item.label === 'Category' && cat ? (
+                    <CategoryBadge categoryId={cat.id} variant="subtle" size="sm" />
+                  ) : item.label === 'Price' && isFree ? (
+                    <View style={styles.summaryFreeBadge}>
+                      <Text style={styles.summaryFreeText}>FREE</Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.summaryValue} numberOfLines={1}>
+                      {getSummaryValue(item.label)}
+                    </Text>
+                  )}
+                </View>
+              </React.Fragment>
+            ))}
 
-          {selectedImage && (
-            <>
-              <View style={styles.summaryDivider} />
-              <View style={styles.summaryRow}>
-                <View style={[styles.summaryIconWrap, { backgroundColor: 'rgba(93,190,138,0.1)' }]}>
-                  <Ionicons name="image-outline" size={14} color="#5DBE8A" />
+            {selectedImage && (
+              <>
+                <View style={styles.summaryDivider} />
+                <View style={styles.summaryRow}>
+                  <View style={[styles.summaryIconWrap, { backgroundColor: 'rgba(93,190,138,0.1)' }]}>
+                    <Ionicons name="image-outline" size={14} color="#5DBE8A" />
+                  </View>
+                  <Text style={styles.summaryLabel}>Media</Text>
+                  <View style={styles.summaryMediaBadge}>
+                    <Ionicons name="checkmark-circle" size={14} color="#5DBE8A" />
+                    <Text style={styles.summaryMediaText}>1 photo</Text>
+                  </View>
                 </View>
-                <Text style={styles.summaryLabel}>Media</Text>
-                <View style={styles.summaryMediaBadge}>
-                  <Ionicons name="checkmark-circle" size={14} color="#5DBE8A" />
-                  <Text style={styles.summaryMediaText}>1 photo</Text>
-                </View>
-              </View>
-            </>
-          )}
-        </View>
+              </>
+            )}
+          </View>
+        </MotiView>
 
         <View style={{ height: 120 }} />
       </ScrollView>
     );
   };
 
+  // ── Published Celebration ──
   if (published) {
     return (
       <View style={styles.publishedContainer}>
@@ -732,12 +986,17 @@ export default function CreateScreen() {
           pointerEvents="none"
         />
         <LinearGradient
-          colors={['rgba(255,248,244,0.55)', 'rgba(247,239,234,0.5)', 'rgba(255,248,244,0.6)']}
+          colors={['rgba(42,21,32,0.88)', 'rgba(42,21,32,0.72)', 'rgba(42,21,32,0.92)']}
           locations={[0, 0.5, 1]}
           style={StyleSheet.absoluteFillObject}
           pointerEvents="none"
         />
+        {/* Atmospheric orbs */}
+        <View style={[styles.atmosphericOrb, styles.orbTopLeft]} pointerEvents="none" />
+        <View style={[styles.atmosphericOrb, styles.orbBottomRight]} pointerEvents="none" />
+
         <ConfettiBurst trigger={published} count={150} />
+
         <Animated.View
           style={[
             styles.publishedContent,
@@ -747,22 +1006,25 @@ export default function CreateScreen() {
             },
           ]}
         >
-          <LottieView
-            source={Animations.success}
-            autoPlay
-            loop={false}
-            style={{ width: 180, height: 180 }}
-          />
-          <Text style={styles.publishedTitle}>You're Live!</Text>
-          <Text style={styles.publishedSubtitle}>
-            Your Signal is now on the Radar nearby
-          </Text>
-          <LottieView
-            source={Animations.storyCreated}
-            autoPlay
-            loop
-            style={{ width: 120, height: 120, marginTop: 16, opacity: 0.7 }}
-          />
+          {/* Glass celebration card */}
+          <View style={styles.publishedGlassCard}>
+            <LottieView
+              source={Animations.success}
+              autoPlay
+              loop={false}
+              style={{ width: 180, height: 180 }}
+            />
+            <Text style={styles.publishedTitle}>You're Live!</Text>
+            <Text style={styles.publishedSubtitle}>
+              Your Signal is now on the Radar nearby
+            </Text>
+            <LottieView
+              source={Animations.storyCreated}
+              autoPlay
+              loop
+              style={{ width: 120, height: 120, marginTop: 16, opacity: 0.7 }}
+            />
+          </View>
         </Animated.View>
       </View>
     );
@@ -770,7 +1032,7 @@ export default function CreateScreen() {
 
   return (
     <View style={styles.container}>
-      {/* ── Branded background image ── */}
+      {/* Branded background image */}
       <Image
         source={require('@/assets/images/bg-branded.jpeg')}
         style={StyleSheet.absoluteFillObject}
@@ -778,34 +1040,38 @@ export default function CreateScreen() {
         pointerEvents="none"
       />
       <LinearGradient
-        colors={['rgba(255,248,244,0.55)', 'rgba(247,239,234,0.5)', 'rgba(255,248,244,0.6)']}
+        colors={['rgba(42,21,32,0.88)', 'rgba(42,21,32,0.72)', 'rgba(42,21,32,0.92)']}
         locations={[0, 0.5, 1]}
         style={StyleSheet.absoluteFillObject}
         pointerEvents="none"
       />
 
+      {/* Atmospheric orbs */}
+      <View style={[styles.atmosphericOrb, styles.orbTopLeft]} pointerEvents="none" />
+      <View style={[styles.atmosphericOrb, styles.orbBottomRight]} pointerEvents="none" />
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerRow}>
           {step > 1 ? (
-            <TouchableOpacity onPress={goBack} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Go back">
+            <PressScaleView onPress={goBack} accessibilityRole="button" accessibilityLabel="Go back">
               <View style={styles.headerBtn}>
-                <Ionicons name="arrow-back" size={20} color="rgba(46,42,42,0.6)" />
+                <Ionicons name="arrow-back" size={20} color="rgba(255,255,255,0.7)" />
               </View>
-            </TouchableOpacity>
+            </PressScaleView>
           ) : (
             <View style={{ width: 40 }} />
           )}
           <Text style={styles.headerTitle}>Create</Text>
-          <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Close create story">
+          <PressScaleView onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close create story">
             <View style={styles.headerBtn}>
-              <Ionicons name="close" size={22} color="rgba(46,42,42,0.6)" />
+              <Ionicons name="close" size={22} color="rgba(255,255,255,0.7)" />
             </View>
-          </TouchableOpacity>
+          </PressScaleView>
         </View>
       </View>
 
-      {/* Progress Tracker */}
+      {/* Animated Step Indicator */}
       {renderStepIndicator()}
 
       {/* Swipeable pages */}
@@ -822,42 +1088,67 @@ export default function CreateScreen() {
         <View key="4" style={styles.page}>{renderStep4()}</View>
       </PagerView>
 
-      {/* Footer */}
+      {/* Footer with BrandButton for Next and ghost Back */}
       <View style={styles.footer}>
+        <LinearGradient
+          colors={['rgba(42,21,32,0)', 'rgba(42,21,32,0.95)', '#2A1520']}
+          locations={[0, 0.4, 1]}
+          style={StyleSheet.absoluteFillObject}
+          pointerEvents="none"
+        />
         <View style={styles.footerInner}>
+          {/* Skip button (step 2 only) */}
           {step === 2 && (
             <TouchableOpacity onPress={goNext} style={styles.skipBtn} activeOpacity={0.7}>
               <Text style={styles.skipText}>Skip</Text>
             </TouchableOpacity>
           )}
+
           {step < totalSteps ? (
-            <TouchableOpacity
+            <PressScaleView
               onPress={goNext}
               disabled={!canProceed()}
-              activeOpacity={0.85}
               style={styles.footerBtnWrapper}
               accessibilityRole="button"
               accessibilityLabel="Next step"
             >
-              <View
-                style={[
-                  styles.footerBtn,
-                  { backgroundColor: canProceed() ? Brand.primary : 'rgba(46,42,42,0.06)' },
-                ]}
-              >
-                <Text style={[styles.footerBtnText, !canProceed() && { color: 'rgba(46,42,42,0.2)' }]}>
-                  Next Step
-                </Text>
-                <Ionicons name="arrow-forward" size={20} color={canProceed() ? '#FFF' : 'rgba(46,42,42,0.2)'} />
-              </View>
-            </TouchableOpacity>
+              {canProceed() ? (
+                <LinearGradient
+                  colors={Brand.gradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.footerBtn}
+                >
+                  {/* Inner shine highlight */}
+                  <View style={styles.footerBtnShine} pointerEvents="none" />
+                  <Text style={styles.footerBtnText}>Next Step</Text>
+                  <Ionicons name="arrow-forward" size={20} color="#FFF" />
+                </LinearGradient>
+              ) : (
+                <View style={[styles.footerBtn, styles.footerBtnDisabled]}>
+                  <Text style={styles.footerBtnTextDisabled}>Next Step</Text>
+                  <Ionicons name="arrow-forward" size={20} color="rgba(255,255,255,0.2)" />
+                </View>
+              )}
+            </PressScaleView>
           ) : (
-            <TouchableOpacity onPress={handlePublish} activeOpacity={0.85} style={styles.footerBtnWrapper} accessibilityRole="button" accessibilityLabel="Publish story">
-              <View style={[styles.footerBtn, { backgroundColor: Brand.primary }]}>
+            <PressScaleView
+              onPress={handlePublish}
+              style={styles.footerBtnWrapper}
+              accessibilityRole="button"
+              accessibilityLabel="Publish story"
+            >
+              <LinearGradient
+                colors={Brand.gradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.footerBtn}
+              >
+                <View style={styles.footerBtnShine} pointerEvents="none" />
                 <Ionicons name="location" size={20} color="#FFF" />
                 <Text style={styles.footerBtnText}>Go Live</Text>
-              </View>
-            </TouchableOpacity>
+              </LinearGradient>
+            </PressScaleView>
           )}
         </View>
       </View>
@@ -868,10 +1159,33 @@ export default function CreateScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8F4',
+    backgroundColor: '#2A1520',
   },
 
-  // Header
+  // ── Atmospheric orbs ──
+  atmosphericOrb: {
+    position: 'absolute',
+    borderRadius: 9999,
+    pointerEvents: 'none',
+  },
+  orbTopLeft: {
+    width: 260,
+    height: 260,
+    top: -80,
+    left: -80,
+    backgroundColor: Brand.primary,
+    opacity: 0.06,
+  },
+  orbBottomRight: {
+    width: 220,
+    height: 220,
+    bottom: 60,
+    right: -60,
+    backgroundColor: Brand.accent,
+    opacity: 0.07,
+  },
+
+  // ── Header ──
   header: {
     paddingTop: Platform.OS === 'ios' ? 58 : 42,
     paddingHorizontal: 16,
@@ -889,17 +1203,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   headerTitle: {
     fontSize: 24,
     fontFamily: Font.displayBold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     flex: 1,
     textAlign: 'center',
     letterSpacing: -0.3,
   },
 
-  // ── Progress Tracker — premium orbs with icons ──
+  // ── Premium Step Indicator ──
   progressContainer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -922,15 +1239,15 @@ const styles = StyleSheet.create({
   },
   progressConnector: {
     height: 2,
-    backgroundColor: 'rgba(46,42,42,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 1,
   },
   progressConnectorActive: {
     backgroundColor: Brand.primary,
     shadowColor: Brand.primary,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.4,
-    shadowRadius: 4,
+    shadowOpacity: 0.5,
+    shadowRadius: 6,
     elevation: 2,
   },
   progressGlow: {
@@ -940,56 +1257,51 @@ const styles = StyleSheet.create({
     height: 46,
     borderRadius: 23,
     backgroundColor: Brand.primary,
-    opacity: 0.15,
+    opacity: 0.2,
   },
   progressDot: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1.5,
-    borderColor: 'rgba(46,42,42,0.08)',
+    borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   progressDotActive: {
-    backgroundColor: Brand.primary,
-    borderColor: Brand.primaryLight,
-    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   progressDotCurrent: {
-    borderColor: Brand.accentLight,
-    borderWidth: 2,
+    borderColor: 'transparent',
     shadowColor: Brand.primary,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.7,
+    shadowRadius: 14,
+    elevation: 8,
   },
   progressLabel: {
     fontSize: 10,
     fontFamily: Font.semibold,
-    color: 'rgba(46,42,42,0.2)',
+    color: 'rgba(255,255,255,0.3)',
     textTransform: 'uppercase' as const,
     letterSpacing: 0.6,
   },
   progressLabelActive: {
-    color: 'rgba(46,42,42,0.45)',
+    color: 'rgba(255,255,255,0.6)',
   },
   progressLabelCurrent: {
     color: '#FFFFFF',
     fontFamily: Font.bold,
   },
 
-  // Body — PagerView needs flex: 1
+  // ── Body ──
   body: {
     flex: 1,
   },
   page: {
     flex: 1,
   },
-
-  // Step content
   stepScrollContent: {
     flex: 1,
     paddingHorizontal: Spacing.screen,
@@ -997,18 +1309,18 @@ const styles = StyleSheet.create({
   stepTitle: {
     fontSize: 22,
     fontFamily: Font.displayBold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     marginBottom: 4,
     lineHeight: 28,
   },
   stepSubtitle: {
     fontSize: 14,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.35)',
+    color: 'rgba(255,255,255,0.4)',
     marginBottom: 24,
   },
 
-  // ── Step 1: Hero header ──
+  // ── Step headers ──
   step1Header: {
     paddingTop: 8,
     paddingBottom: 28,
@@ -1024,7 +1336,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: 'rgba(200,148,42,0.15)',
+    borderColor: 'rgba(200,148,42,0.18)',
   },
   step1BadgeText: {
     fontSize: 11,
@@ -1035,18 +1347,33 @@ const styles = StyleSheet.create({
   step1Title: {
     fontSize: 30,
     fontFamily: Font.displayBold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     lineHeight: 38,
     letterSpacing: -0.5,
   },
   step1Subtitle: {
     fontSize: 15,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.4)',
     lineHeight: 22,
   },
+  step2Header: {
+    paddingTop: 8,
+    paddingBottom: 24,
+    gap: 10,
+  },
+  step3Header: {
+    paddingTop: 8,
+    paddingBottom: 24,
+    gap: 10,
+  },
+  step4Header: {
+    paddingTop: 8,
+    paddingBottom: 24,
+    gap: 10,
+  },
 
-  // ── Category grid — premium gradient cards ──
+  // ── Category grid — glass-morphism cards ──
   categoryGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1059,11 +1386,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   categoryCardSelected: {
-    borderColor: 'rgba(46,42,42,0.25)',
-    transform: [{ scale: 0.97 }],
+    borderColor: 'rgba(255,255,255,0.28)',
   },
   categoryGradient: {
     flex: 1,
@@ -1079,7 +1405,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: '45%',
-    backgroundColor: 'rgba(46,42,42,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.09)',
     borderBottomLeftRadius: 80,
     borderBottomRightRadius: 80,
   },
@@ -1098,11 +1424,11 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: 'rgba(46,42,42,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.08)',
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   categoryTextWrap: {
     alignItems: 'center',
@@ -1117,68 +1443,61 @@ const styles = StyleSheet.create({
   categoryDesc: {
     fontSize: 11,
     fontFamily: Font.medium,
-    color: 'rgba(46,42,42,0.55)',
+    color: 'rgba(255,255,255,0.55)',
     textAlign: 'center',
   },
 
-  // ── Step 2: Header ──
-  step2Header: {
-    paddingTop: 8,
-    paddingBottom: 24,
-    gap: 10,
+  // ── Step 2: Media glass card ──
+  mediaGlassCard: {
+    borderRadius: BorderRadius.card,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
   },
-
-  // ── Media placeholder (tap to upload) ──
   mediaPlaceholder: {
     height: 240,
-    borderRadius: BorderRadius.card,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(46,42,42,0.12)',
-    backgroundColor: 'rgba(46,42,42,0.03)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-  },
-  mediaPlaceholderIconWrap: {
-    marginBottom: 8,
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: BorderRadius.card,
   },
   mediaPlaceholderIconRing: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: 'rgba(46,42,42,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.07)',
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.06)',
+    borderColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 8,
   },
   mediaPlaceholderText: {
     fontSize: 16,
     fontFamily: Font.semibold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
   },
   mediaPlaceholderHint: {
     fontSize: 13,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.3)',
+    color: 'rgba(255,255,255,0.3)',
     textAlign: 'center',
   },
-
-  // ── Image preview ──
   imagePreviewContainer: {
     height: 260,
     borderRadius: BorderRadius.card,
     overflow: 'hidden',
     position: 'relative',
-    borderWidth: 1.5,
-    borderColor: 'rgba(46,42,42,0.08)',
   },
   imagePreview: {
     width: '100%',
     height: '100%',
   },
-  imagePreviewOverlay: {
+  imageOverlayControls: {
     ...StyleSheet.absoluteFillObject,
   },
   removeImageBtn: {
@@ -1190,11 +1509,11 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(239, 68, 68, 0.9)',
+    backgroundColor: 'rgba(239,68,68,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.12)',
+    borderColor: 'rgba(255,255,255,0.15)',
   },
   imagePreviewBadge: {
     position: 'absolute',
@@ -1203,20 +1522,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.08)',
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   imagePreviewBadgeText: {
     fontSize: 13,
     fontFamily: Font.semibold,
     color: '#FFFFFF',
   },
-
-  // ── Separator ──
   mediaSeparator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1226,17 +1543,15 @@ const styles = StyleSheet.create({
   mediaSeparatorLine: {
     flex: 1,
     height: 1,
-    backgroundColor: 'rgba(46,42,42,0.05)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   mediaSeparatorText: {
     fontSize: 12,
     fontFamily: Font.medium,
-    color: 'rgba(46,42,42,0.2)',
+    color: 'rgba(255,255,255,0.3)',
     textTransform: 'uppercase' as const,
     letterSpacing: 0.8,
   },
-
-  // ── Media action buttons ──
   mediaActions: {
     flexDirection: 'row',
     gap: 12,
@@ -1244,11 +1559,11 @@ const styles = StyleSheet.create({
   mediaActionBtn: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: 20,
     paddingVertical: 20,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.1)',
     gap: 4,
   },
   mediaActionIcon: {
@@ -1259,34 +1574,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   mediaActionLabel: {
     fontSize: 14,
     fontFamily: Font.bold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
   },
   mediaActionHint: {
     fontSize: 11,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.3)',
+    color: 'rgba(255,255,255,0.4)',
   },
 
-  // ── Step 3: Header ──
-  step3Header: {
-    paddingTop: 8,
-    paddingBottom: 24,
-    gap: 10,
-  },
-
-  // ── Form ──
+  // ── Form cards — glass-morphism ──
   formCard: {
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: 22,
     padding: 20,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.09)',
   },
   formCardHalf: {
     flex: 1,
@@ -1314,7 +1622,7 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 14,
     fontFamily: Font.semibold,
-    color: '#2E2A2A',
+    color: '#FFFFFF',
     flex: 1,
   },
   formRequired: {
@@ -1332,19 +1640,26 @@ const styles = StyleSheet.create({
   formHint: {
     fontSize: 13,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.3)',
+    color: 'rgba(255,255,255,0.3)',
     marginBottom: 12,
   },
+  // Reanimated wrapper for focus glow
+  textInputWrapper: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    shadowColor: Brand.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowRadius: 12,
+    overflow: 'hidden',
+  },
   textInput: {
-    backgroundColor: 'rgba(46,42,42,0.03)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 15,
     fontFamily: Font.regular,
     color: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
   },
   textArea: {
     height: 100,
@@ -1360,12 +1675,12 @@ const styles = StyleSheet.create({
   charCountHint: {
     fontSize: 11,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.18)',
+    color: 'rgba(255,255,255,0.3)',
   },
   charCount: {
     fontSize: 12,
     fontFamily: Font.medium,
-    color: 'rgba(46,42,42,0.25)',
+    color: 'rgba(255,255,255,0.4)',
   },
   charCountWarn: {
     color: Brand.accentLight,
@@ -1400,18 +1715,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: BorderRadius.full,
-    backgroundColor: 'rgba(46,42,42,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  freeToggleActive: {
-    backgroundColor: Brand.success,
-    borderColor: Brand.success,
+  freeToggleInactive: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   freeToggleText: {
     fontSize: 14,
     fontFamily: Font.bold,
-    color: 'rgba(46,42,42,0.5)',
+    color: 'rgba(255,255,255,0.5)',
   },
   freeToggleTextActive: {
     color: '#FFFFFF',
@@ -1419,17 +1734,17 @@ const styles = StyleSheet.create({
   priceInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(46,42,42,0.03)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.1)',
     paddingHorizontal: 16,
     marginTop: 12,
   },
   currencySymbol: {
     fontSize: 15,
     fontFamily: Font.semibold,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.4)',
     marginRight: 8,
   },
   priceInput: {
@@ -1440,21 +1755,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
 
-  // ── Step 4: Header ──
-  step4Header: {
-    paddingTop: 8,
-    paddingBottom: 24,
-    gap: 10,
-  },
+  // ── Step 4 pills ──
   settingHint: {
     fontSize: 13,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.25)',
+    color: 'rgba(255,255,255,0.3)',
     marginBottom: 14,
     marginTop: -6,
   },
-
-  // ── Pills ──
   pillRow: {
     flexDirection: 'row',
     gap: 10,
@@ -1464,9 +1772,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: BorderRadius.full,
-    backgroundColor: 'rgba(46,42,42,0.04)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.06)',
+    borderColor: 'rgba(255,255,255,0.09)',
   },
   pillWide: {
     paddingHorizontal: 22,
@@ -1474,7 +1782,7 @@ const styles = StyleSheet.create({
   pillText: {
     fontSize: 13,
     fontFamily: Font.semibold,
-    color: 'rgba(46,42,42,0.45)',
+    color: 'rgba(255,255,255,0.5)',
   },
   pillTextActive: {
     fontSize: 13,
@@ -1482,14 +1790,14 @@ const styles = StyleSheet.create({
     color: '#FFF',
   },
 
-  // ── Summary ──
+  // ── Summary glass card ──
   summaryCard: {
-    backgroundColor: 'rgba(46,42,42,0.03)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderRadius: BorderRadius.card,
     padding: 22,
     marginTop: 6,
     borderWidth: 1,
-    borderColor: 'rgba(46,42,42,0.05)',
+    borderColor: 'rgba(255,255,255,0.09)',
   },
   summaryHeader: {
     flexDirection: 'row',
@@ -1507,7 +1815,7 @@ const styles = StyleSheet.create({
   },
   summaryTitle: {
     fontSize: 16,
-    fontFamily: Font.bold,
+    fontFamily: Font.displayBold,
     color: '#FFFFFF',
   },
   summaryRow: {
@@ -1526,7 +1834,7 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 14,
     fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.4)',
     flex: 1,
   },
   summaryValue: {
@@ -1559,18 +1867,18 @@ const styles = StyleSheet.create({
   },
   summaryDivider: {
     height: 1,
-    backgroundColor: 'rgba(46,42,42,0.03)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     marginVertical: 13,
   },
 
-  // Footer — sits above the floating tab bar
+  // ── Footer — gradient fade + BrandButton ──
   footer: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
     paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingTop: 40,
     paddingBottom: Platform.OS === 'ios' ? 110 : 100,
   },
   footerInner: {
@@ -1585,12 +1893,13 @@ const styles = StyleSheet.create({
   skipText: {
     fontSize: 16,
     fontFamily: Font.semibold,
-    color: 'rgba(46,42,42,0.4)',
+    color: 'rgba(255,255,255,0.5)',
   },
   footerBtnWrapper: {
     flex: 1,
     borderRadius: BorderRadius.full,
     overflow: 'hidden',
+    ...Shadows.colored(Brand.primary),
   },
   footerBtn: {
     flexDirection: 'row',
@@ -1599,31 +1908,78 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: BorderRadius.full,
     gap: 8,
-    ...Shadows.colored(Brand.primary),
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  footerBtnShine: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '50%',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: BorderRadius.full,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  footerBtnDisabled: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
   footerBtnText: {
     fontSize: 18,
     fontFamily: Font.bold,
     color: '#FFFFFF',
   },
+  footerBtnTextDisabled: {
+    fontSize: 18,
+    fontFamily: Font.bold,
+    color: 'rgba(255,255,255,0.2)',
+  },
 
-  // Published
+  // ── Published celebration ──
   publishedContainer: {
     flex: 1,
-    backgroundColor: '#FFF8F4',
+    backgroundColor: '#2A1520',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
   publishedContent: {
     alignItems: 'center',
+    width: '100%',
+  },
+  publishedGlassCard: {
+    width: '100%',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: BorderRadius.card,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    paddingVertical: 36,
+    paddingHorizontal: 24,
+    ...Shadows.lg,
+  },
+  publishedTitle: {
+    fontSize: 32,
+    fontFamily: Font.displayBold,
+    color: '#FFFFFF',
+    marginTop: 8,
+    marginBottom: 8,
+    letterSpacing: -0.5,
+  },
+  publishedSubtitle: {
+    fontSize: 16,
+    fontFamily: Font.regular,
+    color: 'rgba(255,255,255,0.6)',
+    textAlign: 'center',
+    lineHeight: 24,
   },
   publishedRing: {
     width: 120,
     height: 120,
     borderRadius: 60,
     borderWidth: 3,
-    borderColor: 'rgba(34, 197, 94, 0.2)',
+    borderColor: 'rgba(34,197,94,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
@@ -1639,18 +1995,5 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 16,
     elevation: 8,
-  },
-  publishedTitle: {
-    fontSize: 24,
-    fontFamily: Font.displayBold,
-    color: '#FFFFFF',
-    marginBottom: 8,
-  },
-  publishedSubtitle: {
-    fontSize: 16,
-    fontFamily: Font.regular,
-    color: 'rgba(46,42,42,0.5)',
-    textAlign: 'center',
-    lineHeight: 24,
   },
 });
